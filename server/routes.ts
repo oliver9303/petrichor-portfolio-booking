@@ -1,8 +1,9 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertBookingSchema, insertEventSchema, insertTimeSlotSchema } from "@shared/schema";
+import { insertBookingSchema, insertEventSchema, insertTimeSlotSchema, insertPortfolioItemSchema } from "@shared/schema";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -266,6 +267,49 @@ export async function registerRoutes(
       res.status(500).json({ message: error.message });
     }
   });
+
+  app.get("/api/admin/portfolio", async (_req, res) => {
+    try {
+      const items = await storage.getPortfolioItems();
+      res.json(items);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/admin/portfolio", async (req, res) => {
+    try {
+      const parsed = insertPortfolioItemSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid portfolio item data", errors: parsed.error.flatten() });
+      }
+      const item = await storage.createPortfolioItem(parsed.data);
+      res.json(item);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.put("/api/admin/portfolio/:id", async (req, res) => {
+    try {
+      const item = await storage.updatePortfolioItem(parseInt(req.params.id), req.body);
+      if (!item) return res.status(404).json({ message: "Portfolio item not found" });
+      res.json(item);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.delete("/api/admin/portfolio/:id", async (req, res) => {
+    try {
+      await storage.deletePortfolioItem(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  registerObjectStorageRoutes(app);
 
   return httpServer;
 }

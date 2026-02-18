@@ -21,7 +21,10 @@ import { eq, sql, asc, and, gt } from "drizzle-orm";
 export interface IStorage {
   getPortfolioItems(): Promise<PortfolioItem[]>;
   getPortfolioItemsByCategory(category: string): Promise<PortfolioItem[]>;
+  getPortfolioItem(id: number): Promise<PortfolioItem | undefined>;
   createPortfolioItem(item: InsertPortfolioItem): Promise<PortfolioItem>;
+  updatePortfolioItem(id: number, data: Partial<InsertPortfolioItem>): Promise<PortfolioItem | undefined>;
+  deletePortfolioItem(id: number): Promise<void>;
 
   getProjects(): Promise<Project[]>;
   getProject(id: number): Promise<Project | undefined>;
@@ -60,9 +63,23 @@ export class DatabaseStorage implements IStorage {
       .orderBy(asc(portfolioItems.sortOrder));
   }
 
+  async getPortfolioItem(id: number): Promise<PortfolioItem | undefined> {
+    const [item] = await db.select().from(portfolioItems).where(eq(portfolioItems.id, id));
+    return item;
+  }
+
   async createPortfolioItem(item: InsertPortfolioItem): Promise<PortfolioItem> {
     const [created] = await db.insert(portfolioItems).values(item).returning();
     return created;
+  }
+
+  async updatePortfolioItem(id: number, data: Partial<InsertPortfolioItem>): Promise<PortfolioItem | undefined> {
+    const [updated] = await db.update(portfolioItems).set(data).where(eq(portfolioItems.id, id)).returning();
+    return updated;
+  }
+
+  async deletePortfolioItem(id: number): Promise<void> {
+    await db.delete(portfolioItems).where(eq(portfolioItems.id, id));
   }
 
   async getProjects(): Promise<Project[]> {
