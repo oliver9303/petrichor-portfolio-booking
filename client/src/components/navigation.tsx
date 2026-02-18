@@ -1,94 +1,93 @@
-import { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { Link, useLocation } from "wouter";
 import { Menu, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+const navLinks = [
+  { label: "Home", href: "/" },
+  { label: "Portfolio", href: "/portfolio" },
+  { label: "Projects", href: "/projects" },
+  { label: "Booking", href: "/booking" },
+];
 
 export default function Navigation() {
-  const [scrolled, setScrolled] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [location] = useLocation();
 
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-    setMobileOpen(false);
-  };
-
-  const navLinks = [
-    { label: "Portfolio", id: "portfolio" },
-    { label: "Projects", id: "projects" },
-    { label: "Booking", id: "booking" },
-  ];
+  const isHome = location === "/";
 
   return (
-    <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        scrolled
-          ? "bg-background/95 backdrop-blur-md border-b"
-          : "bg-transparent"
-      }`}
-      data-testid="nav-main"
-    >
-      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-        <button
-          onClick={() => scrollTo("hero")}
-          className={`font-serif text-xl tracking-wider transition-colors duration-300 ${
-            scrolled ? "text-foreground" : "text-white"
-          }`}
+    <>
+      <nav
+        className="fixed top-0 left-0 right-0 z-[100] flex items-center justify-between px-6 md:px-10 py-5"
+        data-testid="nav-main"
+      >
+        <Link
+          href="/"
+          className="font-serif text-xl tracking-[0.3em] text-white mix-blend-difference"
           data-testid="link-logo"
         >
           PETRICHOR
-        </button>
-
-        <div className="hidden md:flex items-center gap-8">
-          {navLinks.map((link) => (
-            <button
-              key={link.id}
-              onClick={() => scrollTo(link.id)}
-              className={`text-xs font-medium tracking-[0.2em] uppercase transition-opacity duration-300 ${
-                scrolled
-                  ? "text-foreground opacity-70 hover:opacity-100"
-                  : "text-white/70 hover:text-white"
-              }`}
-              data-testid={`link-nav-${link.id}`}
-            >
-              {link.label}
-            </button>
-          ))}
-        </div>
+        </Link>
 
         <Button
           size="icon"
           variant="ghost"
-          className={`md:hidden ${scrolled ? "" : "text-white"}`}
-          onClick={() => setMobileOpen(!mobileOpen)}
-          data-testid="button-mobile-menu"
+          className="text-white mix-blend-difference no-default-hover-elevate"
+          onClick={() => setOpen(true)}
+          data-testid="button-hamburger"
         >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          <Menu className="w-6 h-6" />
         </Button>
-      </div>
+      </nav>
 
       <div
-        className={`md:hidden transition-all duration-300 overflow-hidden ${
-          mobileOpen ? "max-h-48 opacity-100" : "max-h-0 opacity-0"
+        className={`fixed inset-0 z-[200] transition-all duration-500 ${
+          open ? "visible" : "invisible"
         }`}
       >
-        <div className="bg-background/95 backdrop-blur-md border-b px-6 pb-4 flex flex-col gap-2">
-          {navLinks.map((link) => (
-            <button
-              key={link.id}
-              onClick={() => scrollTo(link.id)}
-              className="text-left py-2 text-sm font-medium tracking-[0.15em] uppercase text-foreground opacity-70 hover:opacity-100 transition-opacity"
-              data-testid={`link-mobile-${link.id}`}
-            >
-              {link.label}
-            </button>
-          ))}
+        <div
+          className={`absolute inset-0 bg-black transition-opacity duration-500 ${
+            open ? "opacity-95" : "opacity-0"
+          }`}
+          onClick={() => setOpen(false)}
+        />
+
+        <div className="relative z-10 flex flex-col items-center justify-center h-full">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="absolute top-5 right-6 md:right-10 text-white no-default-hover-elevate"
+            onClick={() => setOpen(false)}
+            data-testid="button-close-menu"
+          >
+            <X className="w-6 h-6" />
+          </Button>
+
+          <div className="flex flex-col items-center gap-8">
+            {navLinks.map((link, i) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setOpen(false)}
+                className={`font-serif text-3xl md:text-5xl tracking-wider text-white/80 hover:text-white transition-all duration-300 ${
+                  open
+                    ? "translate-y-0 opacity-100"
+                    : "translate-y-4 opacity-0"
+                }`}
+                style={{ transitionDelay: open ? `${i * 80 + 100}ms` : "0ms" }}
+                data-testid={`link-nav-${link.label.toLowerCase()}`}
+              >
+                {link.label}
+              </Link>
+            ))}
+          </div>
+
+          <div className="absolute bottom-10 text-white/30 text-xs tracking-[0.3em] uppercase">
+            Petrichor Studios
+          </div>
         </div>
       </div>
-    </nav>
+    </>
   );
 }

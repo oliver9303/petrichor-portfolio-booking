@@ -33,15 +33,38 @@ export const projects = pgTable("projects", {
   client: text("client"),
 });
 
+export const events = pgTable("events", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  location: text("location").notNull(),
+  coverImage: text("cover_image"),
+  packageName: text("package_name").notNull(),
+  priceInCents: integer("price_in_cents").notNull(),
+  isActive: boolean("is_active").default(true),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const eventTimeSlots = pgTable("event_time_slots", {
+  id: serial("id").primaryKey(),
+  eventId: integer("event_id").notNull(),
+  date: text("date").notNull(),
+  startTime: text("start_time").notNull(),
+  endTime: text("end_time").notNull(),
+  capacity: integer("capacity").notNull().default(1),
+  bookedCount: integer("booked_count").notNull().default(0),
+  isActive: boolean("is_active").default(true),
+});
+
 export const bookings = pgTable("bookings", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull(),
   phone: text("phone"),
+  eventId: integer("event_id").notNull(),
+  slotId: integer("slot_id").notNull(),
   packageName: text("package_name").notNull(),
-  priceId: text("price_id"),
-  eventDate: text("event_date").notNull(),
-  eventType: text("event_type").notNull(),
   notes: text("notes"),
   status: text("status").notNull().default("pending"),
   stripeSessionId: text("stripe_session_id"),
@@ -61,6 +84,16 @@ export const insertProjectSchema = createInsertSchema(projects).omit({
   id: true,
 });
 
+export const insertEventSchema = createInsertSchema(events).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTimeSlotSchema = createInsertSchema(eventTimeSlots).omit({
+  id: true,
+  bookedCount: true,
+});
+
 export const insertBookingSchema = createInsertSchema(bookings).omit({
   id: true,
   status: true,
@@ -74,5 +107,9 @@ export type PortfolioItem = typeof portfolioItems.$inferSelect;
 export type InsertPortfolioItem = z.infer<typeof insertPortfolioItemSchema>;
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type Event = typeof events.$inferSelect;
+export type InsertEvent = z.infer<typeof insertEventSchema>;
+export type EventTimeSlot = typeof eventTimeSlots.$inferSelect;
+export type InsertTimeSlot = z.infer<typeof insertTimeSlotSchema>;
 export type Booking = typeof bookings.$inferSelect;
 export type InsertBooking = z.infer<typeof insertBookingSchema>;

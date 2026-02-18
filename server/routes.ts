@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertBookingSchema } from "@shared/schema";
+import { insertBookingSchema, insertEventSchema, insertTimeSlotSchema } from "@shared/schema";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 
 export async function registerRoutes(
@@ -32,6 +32,34 @@ export async function registerRoutes(
       const project = await storage.getProject(parseInt(req.params.id));
       if (!project) return res.status(404).json({ message: "Project not found" });
       res.json(project);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/events", async (_req, res) => {
+    try {
+      const allEvents = await storage.getActiveEvents();
+      res.json(allEvents);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/events/:id", async (req, res) => {
+    try {
+      const event = await storage.getEvent(parseInt(req.params.id));
+      if (!event) return res.status(404).json({ message: "Event not found" });
+      res.json(event);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/events/:id/slots", async (req, res) => {
+    try {
+      const slots = await storage.getAvailableTimeSlots(parseInt(req.params.id));
+      res.json(slots);
     } catch (error: any) {
       res.status(500).json({ message: error.message });
     }
@@ -91,52 +119,149 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Invalid booking data", errors: parsed.error.flatten() });
       }
 
+      const slot = await storage.getTimeSlot(parsed.data.slotId);
+      if (!slot) {
+        return res.status(404).json({ message: "Time slot not found" });
+      }
+      if (slot.bookedCount >= slot.capacity) {
+        return res.status(400).json({ message: "This time slot is fully booked" });
+      }
+
+      const event = await storage.getEvent(parsed.data.eventId);
+      if (!event) {
+        return res.status(404).json({ message: "Event not found" });
+      }
+
       const booking = await storage.createBooking(parsed.data);
 
       try {
         const stripe = await getUncachableStripeClient();
 
-        const products = await stripe.products.list({ limit: 10, active: true });
-        const matchingProduct = products.data.find(
-          (p) => p.name === parsed.data.packageName
-        );
-
-        if (matchingProduct) {
-          const prices = await stripe.prices.list({
-            product: matchingProduct.id,
-            active: true,
-            limit: 1,
-          });
-
-          if (prices.data.length > 0) {
-            const session = await stripe.checkout.sessions.create({
-              payment_method_types: ["card"],
-              line_items: [
-                {
-                  price: prices.data[0].id,
-                  quantity: 1,
+        const session = await stripe.checkout.sessions.create({
+          payment_method_types: ["card"],
+          line_items: [
+            {
+              price_data: {
+                currency: "usd",
+                product_data: {
+                  name: `${event.title} - ${event.packageName}`,
+                  description: `${slot.date} ${slot.startTime}-${slot.endTime}`,
                 },
-              ],
-              mode: "payment",
-              success_url: `${req.protocol}://${req.get("host")}/?booking=success`,
-              cancel_url: `${req.protocol}://${req.get("host")}/?booking=cancelled`,
-              customer_email: parsed.data.email,
-              metadata: {
-                bookingId: booking.id.toString(),
-                eventDate: parsed.data.eventDate,
-                eventType: parsed.data.eventType,
+                unit_amount: event.priceInCents,
               },
-            });
+              quantity: 1,
+            },
+          ],
+          mode: "payment",
+          success_url: `${req.protocol}://${req.get("host")}/booking?status=success`,
+          cancel_url: `${req.protocol}://${req.get("host")}/booking?status=cancelled`,
+          customer_email: parsed.data.email,
+          metadata: {
+            bookingId: booking.id.toString(),
+            eventId: parsed.data.eventId.toString(),
+            slotId: parsed.data.slotId.toString(),
+          },
+        });
 
-            await storage.updateBookingStatus(booking.id, "awaiting_payment", session.id);
-            return res.json({ bookingId: booking.id, checkoutUrl: session.url });
-          }
-        }
+        await storage.updateBookingStatus(booking.id, "awaiting_payment", session.id);
+        await storage.incrementSlotBookedCount(parsed.data.slotId);
+        return res.json({ bookingId: booking.id, checkoutUrl: session.url });
       } catch (stripeError: any) {
         console.log("Stripe checkout not available, booking saved without payment:", stripeError.message);
       }
 
       res.json({ bookingId: booking.id, message: "Booking submitted successfully" });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/events", async (_req, res) => {
+    try {
+      const allEvents = await storage.getEvents();
+      res.json(allEvents);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/admin/events", async (req, res) => {
+    try {
+      const parsed = insertEventSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid event data", errors: parsed.error.flatten() });
+      }
+      const event = await storage.createEvent(parsed.data);
+      res.json(event);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.put("/api/admin/events/:id", async (req, res) => {
+    try {
+      const event = await storage.updateEvent(parseInt(req.params.id), req.body);
+      if (!event) return res.status(404).json({ message: "Event not found" });
+      res.json(event);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.delete("/api/admin/events/:id", async (req, res) => {
+    try {
+      await storage.deleteEvent(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/events/:id/slots", async (req, res) => {
+    try {
+      const slots = await storage.getTimeSlots(parseInt(req.params.id));
+      res.json(slots);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/admin/slots", async (req, res) => {
+    try {
+      const parsed = insertTimeSlotSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid slot data", errors: parsed.error.flatten() });
+      }
+      const slot = await storage.createTimeSlot(parsed.data);
+      res.json(slot);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.put("/api/admin/slots/:id", async (req, res) => {
+    try {
+      const slot = await storage.updateTimeSlot(parseInt(req.params.id), req.body);
+      if (!slot) return res.status(404).json({ message: "Slot not found" });
+      res.json(slot);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.delete("/api/admin/slots/:id", async (req, res) => {
+    try {
+      await storage.deleteTimeSlot(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/bookings", async (_req, res) => {
+    try {
+      const allBookings = await storage.getBookings();
+      res.json(allBookings);
     } catch (error: any) {
       res.status(500).json({ message: error.message });
     }
